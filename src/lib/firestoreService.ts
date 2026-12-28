@@ -14,7 +14,15 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut as firebaseSignOut,
+  updateProfile,
+} from 'firebase/auth';
+import {
+  auth,
   db,
+  getSecondaryAuth,
   handleFirestoreError,
   OperationType,
 } from './firebase';
@@ -1174,6 +1182,79 @@ export async function createUserInvite(
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `user_invites/${id}`);
   }
+}
+
+export async function createStaffAccountByAdmin(
+  data: {
+    displayName: string;
+    email: string;
+    password: string;
+    role: UserRole;
+  },
+  actor: ActorInfo
+): Promise<{ uid: string; email: string; displayName: string; role: UserRole }> {
+  const email = clipStr(data.email.toLowerCase(), 160);
+  const displayName = clipStr(data.displayName, 120);
+  if (!email || !email.includes('@')) {
+    throw new Error('Format email tidak valid.');
+  }
+  if (displayName.length < 2) {
+    throw new Error('Nama lengkap minimal 2 karakter.');
+  }
+  if (!data.password || data.password.length < 6) {
+    throw new Error('Kata sandi minimal 6 karakter.');
+  }
+
+  const secondaryAuth = getSecondaryAuth();
+  let newUid = '';
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, data.password);
+    newUid = cred.user.uid;
+    try {
+      await updateProfile(cred.user, { displayName });
+    } catch {
+      // Non-fatal: displayName is stored in Firestore profile below
+    }
+  } finally {
+    try {
+      await firebaseSignOut(secondaryAuth);
+    } catch {
+      // Ensure secondary session never lingers
+    }
+  }
+
+  try {
+    // Write user profile as the currently logged-in Admin (never stores password)
+    await setDoc(doc(db, 'users', newUid), {
+      uid: newUid,
+      email,
+      displayName,
+      role: data.role,
+      status: 'active',
+      photoUrl: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(
+      actor,
+      'CREATE',
+      'users',
+      `Membuat akun login ${email} dengan role ${data.role}`,
+      newUid
+    );
+    return { uid: newUid, email, displayName, role: data.role };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `users/${newUid}`);
+  }
+}
+
+export async function sendStaffPasswordReset(email: string, actor: ActorInfo): Promise<void> {
+  const cleanEmail = clipStr(email.toLowerCase(), 160);
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Email pengguna tidak valid.');
+  }
+  await sendPasswordResetEmail(auth, cleanEmail);
+  await logActivity(actor, 'RESET_PASSWORD', 'users', `Mengirim email reset sandi ke ${cleanEmail}`);
 }
 
 export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: boolean; message: string }> {

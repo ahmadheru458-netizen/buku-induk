@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
   type User,
@@ -18,6 +20,8 @@ interface AuthContextValue {
   authReady: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  resetPasswordByEmail: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   isAdmin: boolean;
@@ -128,6 +132,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInWithEmail = async (email: string, password: string) => {
+    setAuthError(null);
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      const msg = 'Email dan kata sandi wajib diisi.';
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+    try {
+      await signInWithEmailAndPassword(auth, cleanEmail, password);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      const rawMsg = err instanceof Error ? err.message : 'Gagal masuk dengan email dan sandi.';
+      if (code === 'auth/unauthorized-domain' || rawMsg.includes('auth/unauthorized-domain')) {
+        setAuthError('auth/unauthorized-domain');
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError('auth/operation-not-allowed');
+      } else if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        setAuthError('Email atau kata sandi salah. Periksa kembali akun yang dibuat Administrator.');
+      } else if (code === 'auth/invalid-email') {
+        setAuthError('Format alamat email tidak valid.');
+      } else if (code === 'auth/too-many-requests') {
+        setAuthError('Terlalu banyak percobaan gagal. Tunggu beberapa menit lalu coba lagi.');
+      } else if (code === 'auth/user-disabled') {
+        setAuthError('Akun ini telah dinonaktifkan oleh Administrator.');
+      } else {
+        setAuthError(rawMsg);
+      }
+      throw err;
+    }
+  };
+
+  const resetPasswordByEmail = async (email: string) => {
+    setAuthError(null);
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      const msg = 'Masukkan alamat email yang valid untuk reset kata sandi.';
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      if (code === 'auth/operation-not-allowed') {
+        setAuthError('auth/operation-not-allowed');
+      } else if (code === 'auth/invalid-email') {
+        setAuthError('Format alamat email tidak valid.');
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Gagal mengirim email reset kata sandi.');
+      }
+      throw err;
+    }
+  };
+
   const signOut = async () => {
     await firebaseSignOut(auth);
     setProfile(null);
@@ -155,6 +224,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authReady,
         authError,
         signInWithGoogle,
+        signInWithEmail,
+        resetPasswordByEmail,
         signOut,
         refreshProfile,
         isAdmin,

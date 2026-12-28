@@ -325,7 +325,7 @@ export interface StudentBundle {
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrator',
-  operator: 'Operator',
+  operator: 'Operator / Guru',
   kepala_sekolah: 'Kepala Sekolah',
   viewer: 'Viewer',
 };

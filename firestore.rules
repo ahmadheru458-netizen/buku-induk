@@ -70,8 +70,12 @@ service cloud.firestore {
       return hasRole(['admin', 'operator', 'kepala_sekolah']);
     }
 
+    function isAdminApprovedStaff() {
+      return isSignedIn() && userDocExists() && userDoc().status == 'active';
+    }
+
     function canWriteData() {
-      return isVerified() && hasRole(['admin', 'operator']);
+      return (isVerified() || isAdminApprovedStaff()) && hasRole(['admin', 'operator']);
     }
 
     function isOptString(data, field, maxLen) {
@@ -435,7 +439,7 @@ service cloud.firestore {
           (isOwner(uid) && incoming().role == 'viewer' && incoming().status == 'pending' && incoming().email == request.auth.token.email) ||
           (isAdmin())
         );
-      allow update: if isValidId(uid) && isVerified() && isValidUserProfile(incoming())
+      allow update: if isValidId(uid) && (isVerified() || isAdminApprovedStaff()) && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
@@ -629,7 +633,7 @@ service cloud.firestore {
     match /activity_logs/{logId} {
       allow get: if isValidId(logId) && canReadPII();
       allow list: if canReadPII();
-      allow create: if isValidId(logId) && isVerified() && isActiveUser() && isValidActivityLog(incoming());
+      allow create: if isValidId(logId) && (isVerified() || isAdminApprovedStaff()) && isActiveUser() && isValidActivityLog(incoming());
       allow update: if false;
       allow delete: if false;
     }

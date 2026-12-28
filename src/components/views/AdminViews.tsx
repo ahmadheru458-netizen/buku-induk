@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Check,
+  Copy,
   Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileCode2,
   FolderArchive,
+  KeyRound,
+  Mail,
+  RefreshCw,
   Save,
   Trash2,
   Upload,
@@ -11,6 +19,7 @@ import {
 import { useAppData } from '../../contexts/AppDataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import {
+  createStaffAccountByAdmin,
   createUserInvite,
   deleteInvite,
   exportAllDataSnapshot,
@@ -21,6 +30,7 @@ import {
   saveSchool,
   saveStudentFull,
   saveTeacher,
+  sendStaffPasswordReset,
   updateUserRoleStatus,
 } from '../../lib/firestoreService';
 import { formatFriendlyFirebaseError, FIREBASE_META } from '../../lib/firebase';
@@ -133,15 +143,44 @@ export function SettingsView() {
   );
 }
 
+function generateStrongPassword(len = 10): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#';
+  const buf = new Uint32Array(len);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (n) => chars[n % chars.length]).join('');
+}
+
 export function UsersView() {
-  const { actor, notify } = useAppData();
+  const { actor, teachers, notify } = useAppData();
   const { isAdmin, user } = useAuth();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Create Email/Password account state (for teachers/staff/admin)
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [acctName, setAcctName] = useState('');
+  const [acctEmail, setAcctEmail] = useState('');
+  const [acctPassword, setAcctPassword] = useState('');
+  const [acctRole, setAcctRole] = useState<UserRole>('operator');
+  const [showAcctPassword, setShowAcctPassword] = useState(false);
+  const [creatingAcct, setCreatingAcct] = useState(false);
+  const [providerDisabled, setProviderDisabled] = useState(false);
+  const [createdInfo, setCreatedInfo] = useState<{
+    displayName: string;
+    email: string;
+    password: string;
+    role: UserRole;
+  } | null>(null);
+  const [copiedCred, setCopiedCred] = useState(false);
+  const [resettingUid, setResettingUid] = useState<string | null>(null);
+
+  // Google invite state
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<UserRole>('operator');
+
+  const authProvidersUrl = `https://console.firebase.google.com/project/${FIREBASE_META.projectId}/authentication/providers`;
 
   const load = async () => {
     if (!isAdmin) return;
@@ -160,6 +199,100 @@ export function UsersView() {
   useEffect(() => {
     load();
   }, [isAdmin]);
+
+  const handleSelectTeacher = (teacherId: string) => {
+    setSelectedTeacherId(teacherId);
+    const t = teachers.find((x) => x.id === teacherId);
+    if (t) {
+      setAcctName(t.fullName);
+      if (t.email) setAcctEmail(t.email);
+    }
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actor) return;
+    setCreatingAcct(true);
+    setProviderDisabled(false);
+    setCreatedInfo(null);
+    const rawPassword = acctPassword;
+    try {
+      const res = await createStaffAccountByAdmin(
+        {
+          displayName: acctName,
+          email: acctEmail,
+          password: rawPassword,
+          role: acctRole,
+        },
+        actor
+      );
+      setCreatedInfo({
+        displayName: res.displayName,
+        email: res.email,
+        password: rawPassword,
+        role: res.role,
+      });
+      setSelectedTeacherId('');
+      setAcctName('');
+      setAcctEmail('');
+      setAcctPassword('');
+      setShowAcctPassword(false);
+      notify('success', `Akun login untuk ${res.displayName} (${ROLE_LABELS[res.role]}) berhasil dibuat.`);
+      await load();
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      const rawMsg = err instanceof Error ? err.message : '';
+      if (code === 'auth/operation-not-allowed' || rawMsg.includes('operation-not-allowed')) {
+        setProviderDisabled(true);
+        notify('error', 'Aktifkan metode Email/Password di Firebase Console terlebih dahulu.');
+      } else if (code === 'auth/email-already-in-use' || rawMsg.includes('email-already-in-use')) {
+        notify('error', 'Email sudah terdaftar di Firebase Auth. Gunakan email lain.');
+      } else if (code === 'auth/weak-password' || rawMsg.includes('weak-password')) {
+        notify('error', 'Kata sandi terlalu lemah (minimal 6 karakter).');
+      } else {
+        notify('error', formatFriendlyFirebaseError(err));
+      }
+    } finally {
+      setCreatingAcct(false);
+    }
+  };
+
+  const handleCopyCredentials = async () => {
+    if (!createdInfo) return;
+    const text = `Akun Buku Induk Siswa Digital (BISD)\nNama: ${createdInfo.displayName}\nRole: ${ROLE_LABELS[createdInfo.role]}\nEmail: ${createdInfo.email}\nSandi: ${createdInfo.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCred(true);
+      window.setTimeout(() => setCopiedCred(false), 2000);
+    } catch {
+      // Ignore if clipboard blocked
+    }
+  };
+
+  const handleSendReset = async (target: UserProfile) => {
+    if (!actor) return;
+    setResettingUid(target.uid);
+    try {
+      await sendStaffPasswordReset(target.email, actor);
+      notify('success', `Link reset sandi telah dikirim ke ${target.email}.`);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      if (code === 'auth/operation-not-allowed') {
+        setProviderDisabled(true);
+        notify('error', 'Aktifkan metode Email/Password di Firebase Console terlebih dahulu.');
+      } else {
+        notify('error', formatFriendlyFirebaseError(err));
+      }
+    } finally {
+      setResettingUid(null);
+    }
+  };
 
   const handleRoleChange = async (target: UserProfile, role: UserRole, status: UserStatus) => {
     if (!actor) return;
@@ -201,19 +334,174 @@ export function UsersView() {
     <div className="space-y-6">
       <SectionHeader
         title="Manajemen Pengguna & Hak Akses"
-        description="Pengguna masuk dengan Google Sign-In. Pengguna tidak dapat mengubah role sendiri."
+        description="Buat akun & kata sandi untuk Guru/Operator agar dapat login dan mengisi Buku Induk, atau kelola pengguna Google Sign-In. Pengguna tidak dapat mengubah role sendiri."
       />
 
+      {providerDisabled && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-2">
+          <p className="font-semibold text-sm">Metode Email/Password belum aktif di Firebase Console</p>
+          <p className="leading-relaxed">
+            Agar akun guru/admin dengan kata sandi dapat dibuat dan digunakan login, aktifkan provider <strong>Email/Password</strong> pada Firebase Console (Authentication → Sign-in method).
+          </p>
+          <a
+            href={authProvidersUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-navy-900 hover:underline"
+          >
+            Buka Pengaturan Sign-in Method Firebase
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
+
+      {/* Create Teacher / Staff Email & Password Account */}
+      <form onSubmit={handleCreateAccount} className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-navy-900 flex items-center gap-2">
+              <KeyRound className="h-4 w-4" />
+              Buat Akun Login &amp; Sandi (Guru / Operator / Admin)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Kata sandi disimpan terenkripsi oleh Firebase Authentication (tidak pernah disimpan sebagai teks di database) dan Admin tetap login.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {teachers.length > 0 && (
+            <div>
+              <label className={labelCls}>Ambil dari Daftar Guru (Opsional)</label>
+              <select
+                value={selectedTeacherId}
+                onChange={(e) => handleSelectTeacher(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">-- Pilih guru --</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.fullName}{t.email ? ` (${t.email})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label className={labelCls}>Nama Lengkap *</label>
+            <input
+              className={inputCls}
+              required
+              placeholder="Contoh: Budi Santoso, S.Pd."
+              value={acctName}
+              onChange={(e) => setAcctName(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Email Login *</label>
+            <input
+              className={inputCls}
+              required
+              type="email"
+              placeholder="guru@sekolah.sch.id"
+              value={acctEmail}
+              onChange={(e) => setAcctEmail(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Role / Hak Akses *</label>
+            <select
+              className={inputCls}
+              value={acctRole}
+              onChange={(e) => setAcctRole(e.target.value as UserRole)}
+            >
+              <option value="operator">Operator / Guru (isi &amp; edit Buku Induk)</option>
+              <option value="kepala_sekolah">Kepala Sekolah (baca lengkap)</option>
+              <option value="viewer">Viewer (baca terbatas)</option>
+              <option value="admin">Administrator (akses penuh)</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Kata Sandi * (min. 6 karakter)</label>
+            <div className="relative">
+              <input
+                className={`${inputCls} pr-9 font-mono`}
+                required
+                minLength={6}
+                type={showAcctPassword ? 'text' : 'password'}
+                placeholder="Minimal 6 karakter"
+                value={acctPassword}
+                onChange={(e) => setAcctPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowAcctPassword((p) => !p)}
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-navy-900 cursor-pointer"
+                aria-label={showAcctPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+              >
+                {showAcctPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+          <div className="flex items-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAcctPassword(generateStrongPassword(10));
+                setShowAcctPassword(true);
+              }}
+              className={`${secondaryBtnCls} flex-1 justify-center`}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Sandi Acak
+            </button>
+            <button
+              type="submit"
+              disabled={creatingAcct}
+              className={`${primaryBtnCls} flex-1 justify-center`}
+            >
+              <UserPlus className="h-4 w-4" />
+              {creatingAcct ? 'Membuat...' : 'Buat Akun'}
+            </button>
+          </div>
+        </div>
+
+        {createdInfo && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-950 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-sm">Akun Berhasil Dibuat — Simpan Info Ini Sekarang</p>
+              <button
+                type="button"
+                onClick={handleCopyCredentials}
+                className="inline-flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+              >
+                {copiedCred ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedCred ? 'Tersalin' : 'Salin Info Login'}
+              </button>
+            </div>
+            <p>
+              Nama: <strong>{createdInfo.displayName}</strong> · Role: <strong>{ROLE_LABELS[createdInfo.role]}</strong> · Email:{' '}
+              <span className="font-mono font-semibold">{createdInfo.email}</span> · Sandi:{' '}
+              <span className="font-mono font-semibold">{createdInfo.password}</span>
+            </p>
+            <p className="text-emerald-800">
+              Bagikan email dan sandi ini kepada guru terkait. Informasi sandi hanya ditampilkan sekali ini dan tidak disimpan di database.
+            </p>
+          </div>
+        )}
+      </form>
+
+      {/* Google Invite Form */}
       <form onSubmit={handleInvite} className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <input className={inputCls} required type="email" placeholder="Email Google pengguna" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+        <input className={inputCls} required type="email" placeholder="Catat undangan email Google" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
         <input className={inputCls} placeholder="Nama lengkap (opsional)" value={inviteName} onChange={(e) => setInviteName(e.target.value)} />
         <select className={inputCls} value={inviteRole} onChange={(e) => setInviteRole(e.target.value as UserRole)}>
-          <option value="operator">Operator</option>
+          <option value="operator">Operator / Guru</option>
           <option value="kepala_sekolah">Kepala Sekolah</option>
           <option value="viewer">Viewer</option>
           <option value="admin">Administrator</option>
         </select>
-        <button type="submit" className={primaryBtnCls}><UserPlus className="h-4 w-4" />Catat Undangan</button>
+        <button type="submit" className={secondaryBtnCls}><UserPlus className="h-4 w-4" />Catat Undangan</button>
       </form>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -225,13 +513,14 @@ export function UsersView() {
                 <th className="px-4 py-3 text-left font-semibold">Role</th>
                 <th className="px-4 py-3 text-left font-semibold">Status</th>
                 <th className="px-4 py-3 text-left font-semibold">Login Terakhir</th>
+                <th className="px-4 py-3 text-right font-semibold">Sandi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={4} className="py-8 text-center text-slate-500">Memuat daftar pengguna...</td></tr>
+                <tr><td colSpan={5} className="py-8 text-center text-slate-500">Memuat daftar pengguna...</td></tr>
               ) : users.length === 0 ? (
-                <tr><td colSpan={4}><EmptyState title="Belum ada pengguna lain" description="Pengguna yang login akan muncul di sini untuk disetujui." /></td></tr>
+                <tr><td colSpan={5}><EmptyState title="Belum ada pengguna lain" description="Buat akun guru di atas atau tunggu pengguna Google login." /></td></tr>
               ) : users.map((u) => {
                 const isSelf = u.uid === user?.uid;
                 return (
@@ -261,6 +550,18 @@ export function UsersView() {
                       </select>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500 tabular-nums">{formatTimestampId(u.lastLoginAt)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={resettingUid === u.uid}
+                        onClick={() => handleSendReset(u)}
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-navy-900 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                        title="Kirim link reset kata sandi ke email"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        {resettingUid === u.uid ? 'Mengirim...' : 'Reset Sandi'}
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
