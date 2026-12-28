@@ -34,7 +34,7 @@ import {
   updateUserRoleStatus,
 } from '../../lib/firestoreService';
 import { formatFriendlyFirebaseError, FIREBASE_META } from '../../lib/firebase';
-import { formatTimestampId } from '../../lib/validation';
+import { formatTimestampId, resolveSchoolLogo } from '../../lib/validation';
 import {
   downloadCanvasStandaloneHtml,
   downloadPhpMysqlZip,
@@ -113,7 +113,18 @@ export function SettingsView() {
           <div><label className={labelCls}>Telepon</label><input className={inputCls} disabled={!isAdmin} value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
           <div><label className={labelCls}>Email</label><input type="email" className={inputCls} disabled={!isAdmin} value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
           <div><label className={labelCls}>Website</label><input className={inputCls} disabled={!isAdmin} value={form.website || ''} onChange={(e) => setForm({ ...form, website: e.target.value })} /></div>
-          <div><label className={labelCls}>URL Logo (Opsional https://)</label><input className={inputCls} disabled={!isAdmin} placeholder="Kosongkan untuk logo default" value={form.logoUrl || ''} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} /></div>
+          <div>
+            <label className={labelCls}>URL Logo (Opsional https://)</label>
+            <div className="flex items-center gap-2">
+              <img
+                src={resolveSchoolLogo(form.logoUrl)}
+                alt="Pratinjau logo sekolah"
+                referrerPolicy="no-referrer"
+                className="h-9 w-9 rounded-lg border border-slate-200 bg-white p-0.5 object-contain shrink-0"
+              />
+              <input className={inputCls} disabled={!isAdmin} placeholder="Kosongkan untuk logo default" value={form.logoUrl || ''} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+            </div>
+          </div>
           <div><label className={labelCls}>Nama Kepala Sekolah</label><input className={inputCls} disabled={!isAdmin} value={form.principalName || ''} onChange={(e) => setForm({ ...form, principalName: e.target.value })} /></div>
           <div><label className={labelCls}>NIP Kepala Sekolah</label><input className={inputCls} disabled={!isAdmin} value={form.principalNip || ''} onChange={(e) => setForm({ ...form, principalNip: e.target.value })} /></div>
           <div>

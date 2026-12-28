@@ -7,7 +7,7 @@ import { useAppData } from '../../contexts/AppDataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchStudentBundle } from '../../lib/firestoreService';
 import { getLocalFile } from '../../lib/localFiles';
-import { DEFAULT_LOGO, formatDateId, isSafeHttpUrl } from '../../lib/validation';
+import { formatDateId, isSafeHttpUrl, resolveSchoolLogo } from '../../lib/validation';
 import type { StudentBundle } from '../../types/bisd';
 import { inputCls, labelCls, primaryBtnCls, secondaryBtnCls, SectionHeader } from '../ui/Common';
 
@@ -78,7 +78,7 @@ export function PrintBukuIndukView({ initialStudentId }: { initialStudentId?: st
     };
   }, [targetStudents, canReadPII, notify]);
 
-  const logoSrc = isSafeHttpUrl(school.logoUrl) ? school.logoUrl! : DEFAULT_LOGO;
+  const logoSrc = resolveSchoolLogo(school.logoUrl);
   const printDateStr = new Date().toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'long',

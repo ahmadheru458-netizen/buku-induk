@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useAppData } from '../contexts/AppDataContext';
-import { DEFAULT_LOGO, isSafeHttpUrl } from '../lib/validation';
+import { resolveSchoolLogo } from '../lib/validation';
 import { ROLE_LABELS, type MenuKey } from '../types/bisd';
 import { ToastStack } from './ui/Common';
 
@@ -102,7 +102,7 @@ export function Layout({
     academicYears.find((y) => y.id === school.activeAcademicYearId) ||
     academicYears.find((y) => y.isActive);
 
-  const logoSrc = isSafeHttpUrl(school.logoUrl) ? school.logoUrl! : DEFAULT_LOGO;
+  const logoSrc = resolveSchoolLogo(school.logoUrl);
 
   const handleNav = (key: MenuKey) => {
     onSelectMenu(key);

@@ -31,7 +31,7 @@ export function toOptionalNum(value: unknown): number | undefined {
 
 export function isSafeHttpUrl(url?: string): boolean {
   if (!url) return false;
-  if (url.startsWith('/src/assets/')) return true;
+  if (url.startsWith('/assets/') || url.startsWith('/src/assets/')) return true;
   if (url.startsWith('idb://')) return false;
   try {
     const parsed = new URL(url);
@@ -135,8 +135,15 @@ export const INCOME_BRACKETS = [
 ];
 export const BLOOD_TYPES = ['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Belum Diketahui'];
 export const ADMISSION_PATHS = ['Zonasi', 'Prestasi', 'Afirmasi', 'Perpindahan Tugas Orang Tua', 'Reguler / Mandiri', 'Mutasi Masuk'];
-export const DEFAULT_LOGO = '/src/assets/images/bisd_emblem_1798432736738.jpg';
+export const DEFAULT_LOGO = '/assets/aistudio/logo_nobg_preview_photiu.ai_4d55e640.png';
+const LEGACY_DEFAULT_LOGO = '/src/assets/images/bisd_emblem_1798432736738.jpg';
 export const CAMPUS_HERO = '/src/assets/images/school_campus_hero_1798432735527.jpg';
+
+export function resolveSchoolLogo(url?: string): string {
+  const trimmed = url?.trim();
+  if (!trimmed || trimmed === LEGACY_DEFAULT_LOGO) return DEFAULT_LOGO;
+  return isSafeHttpUrl(trimmed) ? trimmed : DEFAULT_LOGO;
+}
 
 export function getYearFilterOptions(existingYears: Array<string | undefined>): string[] {
   const currentYear = new Date().getFullYear();
