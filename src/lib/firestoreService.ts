@@ -208,6 +208,190 @@ export async function deleteAcademicYear(id: string, name: string, actor: ActorI
   }
 }
 
+export interface GeneratedAcademicYearItem {
+  id: string;
+  name: string;
+  semester: 'Ganjil' | 'Genap';
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+}
+
+export interface AcademicYearSeedOptions {
+  startYear: number;
+  countYears: number;
+  semesterMode: 'both' | 'Ganjil' | 'Genap';
+}
+
+export function buildAcademicYearItems(options: AcademicYearSeedOptions): GeneratedAcademicYearItem[] {
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const activeStartYear = month >= 7 ? curYear : curYear - 1;
+  const activeSemester: 'Ganjil' | 'Genap' = month >= 7 ? 'Ganjil' : 'Genap';
+
+  const startYear = Math.min(2100, Math.max(2000, Math.floor(options.startYear) || curYear));
+  const countYears = Math.min(10, Math.max(1, Math.floor(options.countYears) || 1));
+
+  const items: GeneratedAcademicYearItem[] = [];
+  for (let i = 0; i < countYears; i++) {
+    const y = startYear + i;
+    const label = `${y}/${y + 1}`;
+    if (options.semesterMode === 'both' || options.semesterMode === 'Ganjil') {
+      items.push({
+        id: `ay_${y}_ganjil`,
+        name: label,
+        semester: 'Ganjil',
+        startDate: `${y}-07-14`,
+        endDate: `${y}-12-19`,
+        isActive: y === activeStartYear && activeSemester === 'Ganjil',
+      });
+    }
+    if (options.semesterMode === 'both' || options.semesterMode === 'Genap') {
+      items.push({
+        id: `ay_${y}_genap`,
+        name: label,
+        semester: 'Genap',
+        startDate: `${y + 1}-01-05`,
+        endDate: `${y + 1}-06-19`,
+        isActive: y === activeStartYear && activeSemester === 'Genap',
+      });
+    }
+  }
+  return items;
+}
+
+function makeAcademicYearDocId(name: string, semester: 'Ganjil' | 'Genap'): string {
+  const clean = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'year';
+  return `ay_${clean}_${semester.toLowerCase()}`;
+}
+
+export interface SeedAcademicYearsResult {
+  created: number;
+  updated: number;
+  skipped: number;
+}
+
+export async function seedDefaultAcademicYears(
+  actor: ActorInfo,
+  customItems?: GeneratedAcademicYearItem[],
+  options?: { overwriteExisting?: boolean; exclusiveActive?: boolean }
+): Promise<SeedAcademicYearsResult> {
+  const now = new Date();
+  const y = now.getFullYear();
+  const items = customItems ?? buildAcademicYearItems({
+    startYear: y - 1,
+    countYears: 3,
+    semesterMode: 'both',
+  });
+  const overwriteExisting = Boolean(options?.overwriteExisting);
+  const exclusiveActive = Boolean(options?.exclusiveActive);
+
+  try {
+    const existingSnap = await getDocs(collection(db, 'academic_years'));
+    const existingById = new Map(existingSnap.docs.map((d) => [d.id, d]));
+    const existingByKey = new Map(
+      existingSnap.docs.map((d) => {
+        const data = d.data();
+        const key = `${String(data?.name || '').trim().toLowerCase()}|${String(data?.semester || '')}`;
+        return [key, d];
+      })
+    );
+    const hasExistingActive = existingSnap.docs.some((d) => Boolean(d.data()?.isActive));
+    const hasNewActive = items.some((it) => it.isActive);
+
+    const batch = writeBatch(db);
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+    const touchedIds = new Set<string>();
+    const activeDocIds = new Set<string>();
+
+    for (const item of items) {
+      const name = clipStr(item.name, 40);
+      if (name.length < 4) {
+        skipped++;
+        continue;
+      }
+      const semester: 'Ganjil' | 'Genap' = item.semester === 'Genap' ? 'Genap' : 'Ganjil';
+      const safeId = item.id && /^[a-zA-Z0-9_-]+$/.test(item.id)
+        ? item.id.slice(0, 120)
+        : makeAcademicYearDocId(name, semester);
+      const key = `${name.toLowerCase()}|${semester}`;
+      const matchedDoc = existingById.get(safeId) || existingByKey.get(key);
+      const isActive = exclusiveActive && hasNewActive
+        ? Boolean(item.isActive)
+        : (hasExistingActive && !overwriteExisting ? false : Boolean(item.isActive));
+
+      if (matchedDoc) {
+        if (overwriteExisting) {
+          batch.update(
+            doc(db, 'academic_years', matchedDoc.id),
+            stripUndefined({
+              name,
+              semester,
+              startDate: toOptionalStr(item.startDate, 20),
+              endDate: toOptionalStr(item.endDate, 20),
+              isActive,
+              updatedAt: serverTimestamp(),
+            })
+          );
+          touchedIds.add(matchedDoc.id);
+          if (isActive) activeDocIds.add(matchedDoc.id);
+          updated++;
+        } else {
+          skipped++;
+        }
+      } else {
+        const finalId = makeAcademicYearDocId(name, semester);
+        const docId = existingById.has(finalId) ? makeSafeId('ay') : finalId;
+        batch.set(
+          doc(db, 'academic_years', docId),
+          stripUndefined({
+            name,
+            semester,
+            startDate: toOptionalStr(item.startDate, 20),
+            endDate: toOptionalStr(item.endDate, 20),
+            isActive,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+        existingById.set(docId, undefined as never);
+        touchedIds.add(docId);
+        if (isActive) activeDocIds.add(docId);
+        created++;
+      }
+    }
+
+    if (exclusiveActive && hasNewActive && activeDocIds.size > 0) {
+      for (const d of existingSnap.docs) {
+        if (!touchedIds.has(d.id) && Boolean(d.data()?.isActive)) {
+          batch.update(doc(db, 'academic_years', d.id), {
+            isActive: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    if (created === 0 && updated === 0) {
+      return { created, updated, skipped };
+    }
+
+    await batch.commit();
+    await logActivity(
+      actor,
+      'SEED',
+      'academic_years',
+      `Otomatis tahun pelajaran: ${created} baru, ${updated} diperbarui, ${skipped} dilewati.`
+    );
+    return { created, updated, skipped };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'academic_years');
+  }
+}
+
 export async function saveTeacher(
   data: Omit<Teacher, 'id' | 'createdAt' | 'updatedAt'>,
   actor: ActorInfo,

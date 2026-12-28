@@ -4,7 +4,7 @@ import { useAppData } from '../../contexts/AppDataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { recordGraduation } from '../../lib/firestoreService';
 import { formatFriendlyFirebaseError } from '../../lib/firebase';
-import { formatDateId } from '../../lib/validation';
+import { formatDateId, getYearFilterOptions } from '../../lib/validation';
 import {
   EmptyState,
   inputCls,
@@ -155,7 +155,7 @@ export function AlumniView({ onPrintStudent }: { onPrintStudent: (studentId: str
 
   const gradMap = useMemo(() => new Map(graduations.map((g) => [g.studentId, g])), [graduations]);
   const years = useMemo(
-    () => Array.from(new Set(graduations.map((g) => g.graduationYear))).sort().reverse(),
+    () => getYearFilterOptions(graduations.map((g) => g.graduationYear)),
     [graduations]
   );
 

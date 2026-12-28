@@ -98,9 +98,12 @@ export function PromotionsView() {
         <div>
           <label className={labelCls}>Tahun Pelajaran Tujuan</label>
           <select value={targetYearId} onChange={(e) => setTargetYearId(e.target.value)} className={inputCls}>
-            <option value="">Pilih tahun tujuan...</option>
+            <option value="">{academicYears.length === 0 ? 'Belum ada tahun pelajaran' : 'Pilih tahun tujuan...'}</option>
             {academicYears.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.semester})</option>)}
           </select>
+          {academicYears.length === 0 && (
+            <p className="mt-1 text-xs text-slate-500">Belum ada tahun pelajaran — buat di menu Tahun Pelajaran.</p>
+          )}
         </div>
         <div>
           <label className={labelCls}>Kelas Tujuan</label>

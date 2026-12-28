@@ -1,11 +1,28 @@
 import React, { useState } from 'react';
-import { Clock, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Check, Clock, Copy, ExternalLink, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { FIREBASE_META } from '../lib/firebase';
 import { CAMPUS_HERO, DEFAULT_LOGO } from '../lib/validation';
 
 export function LoginScreen() {
   const { user, profile, authError, signInWithGoogle, signOut, refreshProfile, isActive } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+  const authSettingsUrl = `https://console.firebase.google.com/project/${FIREBASE_META.projectId}/authentication/settings`;
+  const isUnauthorizedDomain = authError === 'auth/unauthorized-domain' || (authError?.includes('unauthorized-domain') ?? false);
+
+  const handleCopyHost = async () => {
+    if (!currentHost) return;
+    try {
+      await navigator.clipboard.writeText(currentHost);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback silently if clipboard denied in iframe
+    }
+  };
 
   const handleLogin = async () => {
     setBusy(true);
@@ -113,9 +130,38 @@ export function LoginScreen() {
             Gunakan akun Google resmi sekolah atau akun administrator yang telah terdaftar.
           </p>
 
-          {authError && (
+          {authError && !isUnauthorizedDomain && (
             <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {authError}
+            </div>
+          )}
+
+          {isUnauthorizedDomain && (
+            <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-2.5">
+              <p className="font-semibold text-sm">Domain belum diizinkan di Firebase Auth</p>
+              <p className="leading-relaxed">
+                Tambahkan domain di bawah ini ke daftar <strong>Authorized domains</strong> di Firebase Console (Authentication → Settings → Authorized domains):
+              </p>
+              <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-white px-2.5 py-2">
+                <code className="flex-1 text-[11px] font-mono text-slate-900 break-all">{currentHost}</code>
+                <button
+                  type="button"
+                  onClick={handleCopyHost}
+                  className="shrink-0 inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                  {copied ? 'Tersalin' : 'Salin'}
+                </button>
+              </div>
+              <a
+                href={authSettingsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-semibold text-navy-900 hover:underline"
+              >
+                Buka Pengaturan Firebase Authentication
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </div>
           )}
 

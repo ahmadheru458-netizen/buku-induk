@@ -25,6 +25,8 @@ import {
 } from '../ui/Common';
 import { StudentFormModal } from './StudentFormModal';
 
+import { getYearFilterOptions } from '../../lib/validation';
+
 const PAGE_SIZE = 12;
 
 export function StudentsView({
@@ -34,7 +36,7 @@ export function StudentsView({
   mode?: 'all' | 'admissions';
   onPrintStudent: (studentId: string) => void;
 }) {
-  const { students, classes, actor, reloadAll, notify } = useAppData();
+  const { students, classes, academicYears, actor, reloadAll, notify } = useAppData();
   const { canWrite, isAdmin } = useAuth();
 
   const [search, setSearch] = useState('');
@@ -51,10 +53,10 @@ export function StudentsView({
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const entryYears = useMemo(
-    () => Array.from(new Set(students.map((s) => s.entryYear).filter(Boolean) as string[])).sort().reverse(),
-    [students]
-  );
+  const entryYears = useMemo(() => {
+    const fromAcademic = academicYears.flatMap((y) => (y.name || '').split('/'));
+    return getYearFilterOptions([...students.map((s) => s.entryYear), ...fromAcademic]);
+  }, [students, academicYears]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

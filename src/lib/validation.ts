@@ -137,3 +137,28 @@ export const BLOOD_TYPES = ['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 
 export const ADMISSION_PATHS = ['Zonasi', 'Prestasi', 'Afirmasi', 'Perpindahan Tugas Orang Tua', 'Reguler / Mandiri', 'Mutasi Masuk'];
 export const DEFAULT_LOGO = '/src/assets/images/bisd_emblem_1798432736738.jpg';
 export const CAMPUS_HERO = '/src/assets/images/school_campus_hero_1798432735527.jpg';
+
+export function getYearFilterOptions(existingYears: Array<string | undefined>): string[] {
+  const currentYear = new Date().getFullYear();
+  const defaults: string[] = [];
+  for (let y = currentYear + 1; y >= currentYear - 6; y--) {
+    defaults.push(String(y));
+  }
+  const merged = new Set<string>([...defaults]);
+  for (const raw of existingYears) {
+    const clean = (raw || '').trim();
+    if (clean) merged.add(clean);
+  }
+  return Array.from(merged).sort((a, b) => b.localeCompare(a));
+}
+
+export function getAcademicYearPresets(): string[] {
+  const y = new Date().getFullYear();
+  return [
+    `${y - 2}/${y - 1}`,
+    `${y - 1}/${y}`,
+    `${y}/${y + 1}`,
+    `${y + 1}/${y + 2}`,
+  ];
+}
+

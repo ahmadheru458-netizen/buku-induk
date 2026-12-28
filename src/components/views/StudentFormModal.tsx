@@ -562,8 +562,17 @@ export function StudentFormModal({
               <div><label className={labelCls}>Nomor Pendaftaran</label><input className={inputCls} disabled={effectiveReadOnly} value={edu.registrationNumber || ''} onChange={(e) => setEdu({ ...edu, registrationNumber: e.target.value })} /></div>
               <div><label className={labelCls}>Jalur Penerimaan</label><select className={inputCls} disabled={effectiveReadOnly} value={edu.admissionPath || ''} onChange={(e) => setEdu({ ...edu, admissionPath: e.target.value })}><option value="">Pilih...</option>{ADMISSION_PATHS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
               <div><label className={labelCls}>Jenis Masuk</label><select className={inputCls} disabled={effectiveReadOnly} value={stu.enrollmentType || 'baru'} onChange={(e) => setStu({ ...stu, enrollmentType: e.target.value as 'baru' | 'pindahan' })}><option value="baru">Siswa Baru</option><option value="pindahan">Pindahan</option></select></div>
-              <div><label className={labelCls}>Tahun Masuk</label><input className={inputCls} disabled={effectiveReadOnly} value={stu.entryYear || edu.entryYear || ''} onChange={(e) => { setStu({ ...stu, entryYear: e.target.value }); setEdu({ ...edu, entryYear: e.target.value }); }} placeholder="2025" /></div>
-              <div><label className={labelCls}>Tahun Pelajaran Aktif</label><select className={inputCls} disabled={effectiveReadOnly} value={stu.currentAcademicYearId || ''} onChange={(e) => setStu({ ...stu, currentAcademicYearId: e.target.value })}><option value="">Pilih tahun pelajaran...</option>{academicYears.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.semester})</option>)}</select></div>
+              <div><label className={labelCls}>Tahun Masuk</label><input className={inputCls} disabled={effectiveReadOnly} value={stu.entryYear || edu.entryYear || ''} onChange={(e) => { setStu({ ...stu, entryYear: e.target.value }); setEdu({ ...edu, entryYear: e.target.value }); }} placeholder={new Date().getFullYear().toString()} /></div>
+              <div>
+                <label className={labelCls}>Tahun Pelajaran Aktif</label>
+                <select className={inputCls} disabled={effectiveReadOnly} value={stu.currentAcademicYearId || ''} onChange={(e) => setStu({ ...stu, currentAcademicYearId: e.target.value })}>
+                  <option value="">{academicYears.length === 0 ? 'Belum ada tahun pelajaran' : 'Pilih tahun pelajaran...'}</option>
+                  {academicYears.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.semester})</option>)}
+                </select>
+                {academicYears.length === 0 && (
+                  <p className="mt-1 text-xs text-slate-500">Belum ada tahun pelajaran — buat di menu Tahun Pelajaran.</p>
+                )}
+              </div>
               <div><label className={labelCls}>Kelas Saat Ini / Awal</label><select className={inputCls} disabled={effectiveReadOnly} value={stu.currentClassId || ''} onChange={(e) => { const c = classes.find((x) => x.id === e.target.value); setStu({ ...stu, currentClassId: e.target.value, initialClassName: stu.initialClassName || c?.name }); setEdu({ ...edu, initialClass: edu.initialClass || c?.name }); }}><option value="">Belum ditempatkan</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
             </div>
           )}

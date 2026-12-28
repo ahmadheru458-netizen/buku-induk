@@ -110,8 +110,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal masuk dengan Google.';
-      setAuthError(msg);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      const rawMsg = err instanceof Error ? err.message : 'Gagal masuk dengan Google.';
+      if (code === 'auth/unauthorized-domain' || rawMsg.includes('auth/unauthorized-domain')) {
+        setAuthError('auth/unauthorized-domain');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setAuthError('Jendela login Google ditutup sebelum proses selesai.');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Popup login diblokir oleh browser. Izinkan popup untuk situs ini lalu coba lagi.');
+      } else {
+        setAuthError(rawMsg);
+      }
       throw err;
     }
   };

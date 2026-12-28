@@ -106,7 +106,16 @@ export function SettingsView() {
           <div><label className={labelCls}>URL Logo (Opsional https://)</label><input className={inputCls} disabled={!isAdmin} placeholder="Kosongkan untuk logo default" value={form.logoUrl || ''} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} /></div>
           <div><label className={labelCls}>Nama Kepala Sekolah</label><input className={inputCls} disabled={!isAdmin} value={form.principalName || ''} onChange={(e) => setForm({ ...form, principalName: e.target.value })} /></div>
           <div><label className={labelCls}>NIP Kepala Sekolah</label><input className={inputCls} disabled={!isAdmin} value={form.principalNip || ''} onChange={(e) => setForm({ ...form, principalNip: e.target.value })} /></div>
-          <div><label className={labelCls}>Tahun Pelajaran Aktif</label><select className={inputCls} disabled={!isAdmin} value={form.activeAcademicYearId || ''} onChange={(e) => setForm({ ...form, activeAcademicYearId: e.target.value })}><option value="">Pilih...</option>{academicYears.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.semester})</option>)}</select></div>
+          <div>
+            <label className={labelCls}>Tahun Pelajaran Aktif</label>
+            <select className={inputCls} disabled={!isAdmin} value={form.activeAcademicYearId || ''} onChange={(e) => setForm({ ...form, activeAcademicYearId: e.target.value })}>
+              <option value="">{academicYears.length === 0 ? 'Belum ada tahun pelajaran' : 'Pilih...'}</option>
+              {academicYears.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.semester})</option>)}
+            </select>
+            {academicYears.length === 0 && (
+              <p className="mt-1 text-xs text-slate-500">Belum ada tahun pelajaran — buat di menu Tahun Pelajaran.</p>
+            )}
+          </div>
           <div><label className={labelCls}>Semester Aktif</label><select className={inputCls} disabled={!isAdmin} value={form.activeSemester} onChange={(e) => setForm({ ...form, activeSemester: e.target.value as SemesterType })}><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>
           <div><label className={labelCls}>Format Kertas Default</label><select className={inputCls} disabled={!isAdmin} value={form.printFormat} onChange={(e) => setForm({ ...form, printFormat: e.target.value as PrintFormat })}><option value="A4">A4</option><option value="F4">F4 (Folio)</option></select></div>
         </div>
