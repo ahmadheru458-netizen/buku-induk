@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useAppData } from '../../contexts/AppDataContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -24,7 +25,7 @@ import {
   SectionHeader,
 } from '../ui/Common';
 import { StudentFormModal } from './StudentFormModal';
-
+import { StudentTemplateImportModal } from './StudentTemplateImportModal';
 import { getYearFilterOptions } from '../../lib/validation';
 
 const PAGE_SIZE = 12;
@@ -48,6 +49,7 @@ export function StudentsView({
   const [page, setPage] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [templateImportOpen, setTemplateImportOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [readOnlyMode, setReadOnlyMode] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
@@ -143,10 +145,16 @@ export function StudentsView({
               </button>
             )}
             {canWrite && (
-              <button type="button" onClick={openCreate} className={primaryBtnCls}>
-                <Plus className="h-4 w-4" />
-                {mode === 'admissions' ? 'Daftarkan Siswa Baru' : 'Tambah Siswa'}
-              </button>
+              <>
+                <button type="button" onClick={() => setTemplateImportOpen(true)} className={secondaryBtnCls}>
+                  <Upload className="h-4 w-4" />
+                  Impor Template
+                </button>
+                <button type="button" onClick={openCreate} className={primaryBtnCls}>
+                  <Plus className="h-4 w-4" />
+                  {mode === 'admissions' ? 'Daftarkan Siswa Baru' : 'Tambah Siswa'}
+                </button>
+              </>
             )}
           </>
         }
@@ -211,7 +219,20 @@ export function StudentsView({
                     <EmptyState
                       title="Belum ada data siswa yang cocok"
                       description="Ubah kata kunci pencarian atau filter, atau tambahkan siswa baru ke buku induk."
-                      action={canWrite ? <button type="button" onClick={openCreate} className={primaryBtnCls}><Plus className="h-4 w-4" />Tambah Siswa</button> : undefined}
+                      action={
+                        canWrite ? (
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <button type="button" onClick={() => setTemplateImportOpen(true)} className={secondaryBtnCls}>
+                              <Upload className="h-4 w-4" />
+                              Impor Template
+                            </button>
+                            <button type="button" onClick={openCreate} className={primaryBtnCls}>
+                              <Plus className="h-4 w-4" />
+                              Tambah Siswa
+                            </button>
+                          </div>
+                        ) : undefined
+                      }
                     />
                   </td>
                 </tr>
@@ -282,6 +303,12 @@ export function StudentsView({
         readOnly={readOnlyMode}
         onSaved={() => reloadAll()}
         onPrintStudent={onPrintStudent}
+      />
+
+      <StudentTemplateImportModal
+        open={templateImportOpen}
+        onClose={() => setTemplateImportOpen(false)}
+        onImported={() => reloadAll()}
       />
 
       <ConfirmDialog

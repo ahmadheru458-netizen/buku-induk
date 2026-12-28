@@ -148,16 +148,16 @@ export function GraduationsView() {
 }
 
 export function AlumniView({ onPrintStudent }: { onPrintStudent: (studentId: string) => void }) {
-  const { students, graduations } = useAppData();
+  const { students, graduations, academicYears } = useAppData();
   const [search, setSearch] = useState('');
   const [filterYear, setFilterYear] = useState('');
   const [page, setPage] = useState(1);
 
   const gradMap = useMemo(() => new Map(graduations.map((g) => [g.studentId, g])), [graduations]);
-  const years = useMemo(
-    () => getYearFilterOptions(graduations.map((g) => g.graduationYear)),
-    [graduations]
-  );
+  const years = useMemo(() => {
+    const fromAcademic = academicYears.flatMap((y) => (y.name || '').split('/'));
+    return getYearFilterOptions([...graduations.map((g) => g.graduationYear), ...fromAcademic]);
+  }, [graduations, academicYears]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();

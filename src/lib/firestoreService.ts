@@ -231,7 +231,7 @@ export function buildAcademicYearItems(options: AcademicYearSeedOptions): Genera
   const activeSemester: 'Ganjil' | 'Genap' = month >= 7 ? 'Ganjil' : 'Genap';
 
   const startYear = Math.min(2100, Math.max(2000, Math.floor(options.startYear) || curYear));
-  const countYears = Math.min(10, Math.max(1, Math.floor(options.countYears) || 1));
+  const countYears = Math.min(20, Math.max(1, Math.floor(options.countYears) || 1));
 
   const items: GeneratedAcademicYearItem[] = [];
   for (let i = 0; i < countYears; i++) {
@@ -1184,6 +1184,32 @@ export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: b
       return { seeded: false, message: 'Data contoh sudah pernah dimuat sebelumnya.' };
     }
 
+    const [
+      yearsSnap,
+      teachersSnap,
+      classesSnap,
+      studentsSnap,
+      enrollmentsSnap,
+      graduationsSnap,
+      transfersSnap,
+    ] = await Promise.all([
+      getDocs(collection(db, 'academic_years')),
+      getDocs(collection(db, 'teachers')),
+      getDocs(collection(db, 'classes')),
+      getDocs(collection(db, 'students')),
+      getDocs(collection(db, 'student_enrollments')),
+      getDocs(collection(db, 'student_graduations')),
+      getDocs(collection(db, 'student_transfers')),
+    ]);
+
+    const existingYears = new Set(yearsSnap.docs.map((d) => d.id));
+    const existingTeachers = new Set(teachersSnap.docs.map((d) => d.id));
+    const existingClasses = new Set(classesSnap.docs.map((d) => d.id));
+    const existingStudents = new Set(studentsSnap.docs.map((d) => d.id));
+    const existingEnrollments = new Set(enrollmentsSnap.docs.map((d) => d.id));
+    const existingGraduations = new Set(graduationsSnap.docs.map((d) => d.id));
+    const existingTransfers = new Set(transfersSnap.docs.map((d) => d.id));
+
     const batch = writeBatch(db);
     const today = new Date().toISOString().slice(0, 10);
 
@@ -1209,25 +1235,30 @@ export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: b
       updatedBy: actor.uid,
     });
 
-    // 2. Academic Years
-    batch.set(doc(db, 'academic_years', 'ay_2024_genap'), {
-      name: '2024/2025',
-      semester: 'Genap',
-      startDate: '2025-01-06',
-      endDate: '2025-06-20',
-      isActive: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'academic_years', 'ay_2025_ganjil'), {
-      name: '2025/2026',
-      semester: 'Ganjil',
-      startDate: '2025-07-14',
-      endDate: '2025-12-19',
-      isActive: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    // 2. Academic Years (skip if already created by auto-generator or user)
+    if (!existingYears.has('ay_2024_genap')) {
+      batch.set(doc(db, 'academic_years', 'ay_2024_genap'), {
+        name: '2024/2025',
+        semester: 'Genap',
+        startDate: '2025-01-06',
+        endDate: '2025-06-20',
+        isActive: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (!existingYears.has('ay_2025_ganjil')) {
+      const hasAnyActive = yearsSnap.docs.some((d) => Boolean(d.data()?.isActive));
+      batch.set(doc(db, 'academic_years', 'ay_2025_ganjil'), {
+        name: '2025/2026',
+        semester: 'Ganjil',
+        startDate: '2025-07-14',
+        endDate: '2025-12-19',
+        isActive: !hasAnyActive,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     // 3. Teachers
     const demoTeachers: Array<{ id: string; nip: string; fullName: string; gender: 'L' | 'P'; subject: string; position: string; phone: string }> = [
@@ -1236,6 +1267,7 @@ export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: b
       { id: 'tch_agus', nip: '197911052005011009', fullName: 'Agus Setiawan, S.T.', gender: 'L', subject: 'Teknik Komputer & Jaringan', position: 'Wali Kelas XII TKJ 1', phone: '081220011003' },
     ];
     for (const t of demoTeachers) {
+      if (existingTeachers.has(t.id)) continue;
       batch.set(doc(db, 'teachers', t.id), {
         nip: t.nip,
         fullName: t.fullName,
@@ -1249,14 +1281,24 @@ export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: b
       });
     }
 
-    // 4. Classes
+    // 4. Classes (omit id field to satisfy isValidSchoolClass hasOnly rule)
     const demoClasses = [
       { id: 'cls_x_rpl1', name: 'X RPL 1', level: '10', major: 'Rekayasa Perangkat Lunak', academicYearId: 'ay_2025_ganjil', homeroomTeacherId: 'tch_budi', capacity: 36 },
       { id: 'cls_xi_rpl1', name: 'XI RPL 1', level: '11', major: 'Rekayasa Perangkat Lunak', academicYearId: 'ay_2025_ganjil', homeroomTeacherId: 'tch_siti', capacity: 36 },
       { id: 'cls_xii_tkj1', name: 'XII TKJ 1', level: '12', major: 'Teknik Komputer & Jaringan', academicYearId: 'ay_2025_ganjil', homeroomTeacherId: 'tch_agus', capacity: 36 },
     ];
     for (const c of demoClasses) {
-      batch.set(doc(db, 'classes', c.id), { ...c, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      if (existingClasses.has(c.id)) continue;
+      batch.set(doc(db, 'classes', c.id), {
+        name: c.name,
+        level: c.level,
+        major: c.major,
+        academicYearId: c.academicYearId,
+        homeroomTeacherId: c.homeroomTeacherId,
+        capacity: c.capacity,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     }
 
     // 5. Compact Demo Students (8 students spanning Aktif, Baru, Pindahan, Lulus, Keluar)
@@ -1276,104 +1318,125 @@ export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: b
       { id: 'stu_demo_08', nis: '2024015', nisn: '0087112208', fullName: 'Intan Permata', gender: 'P', birthPlace: 'Cirebon', birthDate: '2008-09-30', religion: 'Islam', address: 'Jl. Buah Batu No. 50, Bandung', phone: '081311100008', status: 'Keluar', enrollmentType: 'pindahan', entryYear: '2024', classId: 'cls_xi_rpl1', className: 'XI RPL 1', fatherName: 'Surya Permana', motherName: 'Ratna Sari', originSchool: 'SMPN 4 Cirebon' },
     ];
 
-    for (const s of demoStudents) {
-      batch.set(doc(db, 'students', s.id), {
-        nis: s.nis,
-        nisn: s.nisn,
-        fullName: s.fullName,
-        gender: s.gender,
-        birthPlace: s.birthPlace,
-        birthDate: s.birthDate,
-        religion: s.religion,
-        nationality: 'Indonesia',
-        address: s.address,
-        phone: s.phone,
-        status: s.status,
-        enrollmentType: s.enrollmentType,
-        entryYear: s.entryYear,
-        initialClassName: s.className,
-        currentClassId: s.classId,
-        currentAcademicYearId: 'ay_2025_ganjil',
-        completenessScore: 88,
-        archived: false,
-        createdBy: actor.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'nis_index', makeIndexKey('nis', s.nis)), {
-        studentId: s.id,
-        value: s.nis,
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'nisn_index', makeIndexKey('nisn', s.nisn)), {
-        studentId: s.id,
-        value: s.nisn,
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'student_families', s.id), {
-        studentId: s.id,
-        fatherName: s.fatherName,
-        fatherEducation: 'D4/S1',
-        fatherOccupation: 'Karyawan Swasta',
-        fatherIncome: 'Rp 3.000.000 - Rp 4.999.999',
-        fatherStatus: 'Hidup',
-        motherName: s.motherName,
-        motherEducation: 'SMA/SMK/MA',
-        motherOccupation: 'Ibu Rumah Tangga',
-        motherStatus: 'Hidup',
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'student_education', s.id), {
-        studentId: s.id,
-        originSchool: s.originSchool,
-        acceptedDate: `${s.entryYear}-07-15`,
-        admissionPath: s.enrollmentType === 'pindahan' ? 'Mutasi Masuk' : 'Zonasi',
-        initialClass: s.className,
-        entryYear: s.entryYear,
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'student_health', s.id), {
-        studentId: s.id,
-        bloodType: 'O',
-        heightCm: s.gender === 'L' ? 168 : 158,
-        weightKg: s.gender === 'L' ? 58 : 49,
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'student_enrollments', `enr_${s.id}`), {
-        studentId: s.id,
-        academicYearId: 'ay_2025_ganjil',
-        classId: s.classId,
-        className: s.className,
-        academicYearName: '2025/2026 Ganjil',
-        status: s.status === 'Aktif' ? 'Aktif' : s.status,
-        startDate: today,
+    const indexSnaps = await Promise.all(
+      demoStudents.flatMap((s) => [
+        getDoc(doc(db, 'nis_index', makeIndexKey('nis', s.nis))),
+        getDoc(doc(db, 'nisn_index', makeIndexKey('nisn', s.nisn))),
+      ])
+    );
+
+    for (let i = 0; i < demoStudents.length; i++) {
+      const s = demoStudents[i];
+      const nisExists = indexSnaps[i * 2].exists();
+      const nisnExists = indexSnaps[i * 2 + 1].exists();
+
+      if (!existingStudents.has(s.id) && !nisExists && !nisnExists) {
+        batch.set(doc(db, 'students', s.id), {
+          nis: s.nis,
+          nisn: s.nisn,
+          fullName: s.fullName,
+          gender: s.gender,
+          birthPlace: s.birthPlace,
+          birthDate: s.birthDate,
+          religion: s.religion,
+          nationality: 'Indonesia',
+          address: s.address,
+          phone: s.phone,
+          status: s.status,
+          enrollmentType: s.enrollmentType,
+          entryYear: s.entryYear,
+          initialClassName: s.className,
+          currentClassId: s.classId,
+          currentAcademicYearId: 'ay_2025_ganjil',
+          completenessScore: 88,
+          archived: false,
+          createdBy: actor.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'nis_index', makeIndexKey('nis', s.nis)), {
+          studentId: s.id,
+          value: s.nis,
+          createdAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'nisn_index', makeIndexKey('nisn', s.nisn)), {
+          studentId: s.id,
+          value: s.nisn,
+          createdAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'student_families', s.id), {
+          studentId: s.id,
+          fatherName: s.fatherName,
+          fatherEducation: 'D4/S1',
+          fatherOccupation: 'Karyawan Swasta',
+          fatherIncome: 'Rp 3.000.000 - Rp 4.999.999',
+          fatherStatus: 'Hidup',
+          motherName: s.motherName,
+          motherEducation: 'SMA/SMK/MA',
+          motherOccupation: 'Ibu Rumah Tangga',
+          motherStatus: 'Hidup',
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'student_education', s.id), {
+          studentId: s.id,
+          originSchool: s.originSchool,
+          acceptedDate: `${s.entryYear}-07-15`,
+          admissionPath: s.enrollmentType === 'pindahan' ? 'Mutasi Masuk' : 'Zonasi',
+          initialClass: s.className,
+          entryYear: s.entryYear,
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'student_health', s.id), {
+          studentId: s.id,
+          bloodType: 'O',
+          heightCm: s.gender === 'L' ? 168 : 158,
+          weightKg: s.gender === 'L' ? 58 : 49,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const enrId = `enr_${s.id}`;
+      if (!existingEnrollments.has(enrId) && (!nisExists && !nisnExists || existingStudents.has(s.id))) {
+        batch.set(doc(db, 'student_enrollments', enrId), {
+          studentId: s.id,
+          academicYearId: 'ay_2025_ganjil',
+          classId: s.classId,
+          className: s.className,
+          academicYearName: '2025/2026 Ganjil',
+          status: s.status === 'Aktif' ? 'Aktif' : s.status,
+          startDate: today,
+          createdBy: actor.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    if (!existingGraduations.has('grd_demo_06')) {
+      batch.set(doc(db, 'student_graduations', 'grd_demo_06'), {
+        studentId: 'stu_demo_06',
+        graduationYear: '2025',
+        graduationDate: '2025-05-05',
+        certificateNumber: 'DN-02/M-SMK/2025/0012',
+        sklNumber: '421.5/102/SKL/2025',
+        nextInstitution: 'Politeknik Negeri Bandung',
         createdBy: actor.uid,
         createdAt: serverTimestamp(),
       });
     }
 
-    batch.set(doc(db, 'student_graduations', 'grd_demo_06'), {
-      studentId: 'stu_demo_06',
-      graduationYear: '2025',
-      graduationDate: '2025-05-05',
-      certificateNumber: 'DN-02/M-SMK/2025/0012',
-      sklNumber: '421.5/102/SKL/2025',
-      nextInstitution: 'Politeknik Negeri Bandung',
-      createdBy: actor.uid,
-      createdAt: serverTimestamp(),
-    });
-
-    batch.set(doc(db, 'student_transfers', 'trf_demo_07'), {
-      studentId: 'stu_demo_07',
-      type: 'Keluar',
-      schoolName: 'SMKN 1 Surabaya',
-      npsn: '20532200',
-      transferDate: '2025-03-12',
-      letterNumber: '421.5/044/MUT/2025',
-      reason: 'Mengikuti kepindahan tugas orang tua',
-      createdBy: actor.uid,
-      createdAt: serverTimestamp(),
-    });
+    if (!existingTransfers.has('trf_demo_07')) {
+      batch.set(doc(db, 'student_transfers', 'trf_demo_07'), {
+        studentId: 'stu_demo_07',
+        type: 'Keluar',
+        schoolName: 'SMKN 1 Surabaya',
+        npsn: '20532200',
+        transferDate: '2025-03-12',
+        letterNumber: '421.5/044/MUT/2025',
+        reason: 'Mengikuti kepindahan tugas orang tua',
+        createdBy: actor.uid,
+        createdAt: serverTimestamp(),
+      });
+    }
 
     batch.set(metaRef, {
       seeded: true,
@@ -1386,6 +1449,90 @@ export async function seedInitialDemoData(actor: ActorInfo): Promise<{ seeded: b
     return { seeded: true, message: 'Data contoh berhasil dimuat ke Firebase Firestore.' };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'meta/seed_status');
+  }
+}
+
+export const DEMO_STUDENT_ITEMS: ReadonlyArray<{ id: string; nis: string; nisn: string }> = [
+  { id: 'stu_demo_01', nis: '2025001', nisn: '0098112201' },
+  { id: 'stu_demo_02', nis: '2025002', nisn: '0098112202' },
+  { id: 'stu_demo_03', nis: '2025003', nisn: '0098112203' },
+  { id: 'stu_demo_04', nis: '2024011', nisn: '0087112204' },
+  { id: 'stu_demo_05', nis: '2024012', nisn: '0087112205' },
+  { id: 'stu_demo_06', nis: '2023021', nisn: '0076112206' },
+  { id: 'stu_demo_07', nis: '2023022', nisn: '0076112207' },
+  { id: 'stu_demo_08', nis: '2024015', nisn: '0087112208' },
+];
+export const DEMO_STUDENT_IDS: ReadonlySet<string> = new Set(DEMO_STUDENT_ITEMS.map((s) => s.id));
+export const DEMO_CLASS_IDS: ReadonlyArray<string> = ['cls_x_rpl1', 'cls_xi_rpl1', 'cls_xii_tkj1'];
+export const DEMO_TEACHER_IDS: ReadonlyArray<string> = ['tch_budi', 'tch_siti', 'tch_agus'];
+export const DEMO_YEAR_IDS: ReadonlyArray<string> = ['ay_2024_genap', 'ay_2025_ganjil'];
+
+export async function resetDemoData(
+  actor: ActorInfo,
+  options?: { includeYears?: boolean }
+): Promise<{ message: string }> {
+  try {
+    const indexSnaps = await Promise.all(
+      DEMO_STUDENT_ITEMS.flatMap((s) => [
+        getDoc(doc(db, 'nis_index', makeIndexKey('nis', s.nis))),
+        getDoc(doc(db, 'nisn_index', makeIndexKey('nisn', s.nisn))),
+      ])
+    );
+
+    const batch = writeBatch(db);
+
+    for (let i = 0; i < DEMO_STUDENT_ITEMS.length; i++) {
+      const s = DEMO_STUDENT_ITEMS[i];
+      batch.delete(doc(db, 'students', s.id));
+      batch.delete(doc(db, 'student_families', s.id));
+      batch.delete(doc(db, 'student_education', s.id));
+      batch.delete(doc(db, 'student_health', s.id));
+      batch.delete(doc(db, 'student_enrollments', `enr_${s.id}`));
+
+      const nisSnap = indexSnaps[i * 2];
+      if (nisSnap.exists() && nisSnap.data()?.studentId === s.id) {
+        batch.delete(nisSnap.ref);
+      }
+      const nisnSnap = indexSnaps[i * 2 + 1];
+      if (nisnSnap.exists() && nisnSnap.data()?.studentId === s.id) {
+        batch.delete(nisnSnap.ref);
+      }
+    }
+
+    batch.delete(doc(db, 'student_graduations', 'grd_demo_06'));
+    batch.delete(doc(db, 'student_transfers', 'trf_demo_07'));
+
+    for (const classId of DEMO_CLASS_IDS) {
+      batch.delete(doc(db, 'classes', classId));
+    }
+    for (const teacherId of DEMO_TEACHER_IDS) {
+      batch.delete(doc(db, 'teachers', teacherId));
+    }
+    if (options?.includeYears) {
+      for (const yearId of DEMO_YEAR_IDS) {
+        batch.delete(doc(db, 'academic_years', yearId));
+      }
+    }
+
+    // meta/seed_status forbids delete in firestore.rules, so reset flag via set
+    batch.set(doc(db, 'meta', 'seed_status'), {
+      seeded: false,
+      seededBy: actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    await logActivity(
+      actor,
+      'RESET',
+      'system',
+      `Mereset data contoh (siswa, kelas, guru${options?.includeYears ? ', dan tahun pelajaran contoh' : ''}).`
+    );
+    return {
+      message: 'Data contoh berhasil dihapus dan status muat ulang direset. Data asli Anda tetap aman.',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'meta/seed_status');
   }
 }
 

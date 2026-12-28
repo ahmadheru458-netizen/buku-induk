@@ -495,7 +495,7 @@ function AutoGenerateYearsModal({
             <input
               type="number"
               min={1}
-              max={10}
+              max={20}
               value={countYears}
               onChange={(e) => {
                 const v = Number(e.target.value);
@@ -686,18 +686,30 @@ export function AcademicYearsView() {
   const [saving, setSaving] = useState(false);
   const yearPresets = useMemo(() => getAcademicYearPresets(), []);
 
+  const computeDefaultDates = (name: string, semester: 'Ganjil' | 'Genap') => {
+    const match = /^(\d{4})/.exec((name || '').trim());
+    if (!match) return { startDate: '', endDate: '' };
+    const sy = Number(match[1]);
+    return semester === 'Ganjil'
+      ? { startDate: `${sy}-07-14`, endDate: `${sy}-12-19` }
+      : { startDate: `${sy + 1}-01-05`, endDate: `${sy + 1}-06-19` };
+  };
+
   const openModal = (y?: AcademicYear) => {
     const now = new Date();
     const curYear = now.getFullYear();
     const isGanjil = now.getMonth() + 1 >= 7;
     const startYear = isGanjil ? curYear : curYear - 1;
+    const defaultName = `${startYear}/${startYear + 1}`;
+    const defaultSemester: 'Ganjil' | 'Genap' = isGanjil ? 'Ganjil' : 'Genap';
     setEditing(y || null);
     setForm(
       y
         ? { ...y }
         : {
-            name: `${startYear}/${startYear + 1}`,
-            semester: isGanjil ? 'Ganjil' : 'Genap',
+            name: defaultName,
+            semester: defaultSemester,
+            ...computeDefaultDates(defaultName, defaultSemester),
             isActive: academicYears.length === 0,
           }
     );
@@ -819,12 +831,34 @@ export function AcademicYearsView() {
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Tahun Pelajaran' : 'Tambah Tahun Pelajaran'} size="md">
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className={labelCls}>Tahun Pelajaran *</label>
+            <label className={labelCls}>Pilih Cepat Saran Tahun</label>
+            <select
+              className={inputCls}
+              value={yearPresets.includes(form.name || '') ? form.name || '' : ''}
+              onChange={(e) => {
+                const chosen = e.target.value;
+                if (!chosen) return;
+                const sem: 'Ganjil' | 'Genap' = form.semester === 'Genap' ? 'Genap' : 'Ganjil';
+                setForm({
+                  ...form,
+                  name: chosen,
+                  ...(editing ? {} : computeDefaultDates(chosen, sem)),
+                });
+              }}
+            >
+              <option value="">-- Pilih saran ({yearPresets[0]} s.d. {yearPresets[yearPresets.length - 1]}) --</option>
+              {yearPresets.map((preset) => (
+                <option key={preset} value={preset}>{preset}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Tahun Pelajaran * (bisa ketik manual bebas)</label>
             <input
               list="academic-year-presets"
               className={inputCls}
               required
-              placeholder={`Contoh: ${yearPresets[2]}`}
+              placeholder={`Contoh: ${new Date().getFullYear()}/${new Date().getFullYear() + 1}`}
               value={form.name || ''}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
@@ -834,7 +868,24 @@ export function AcademicYearsView() {
               ))}
             </datalist>
           </div>
-          <div><label className={labelCls}>Semester</label><select className={inputCls} value={form.semester || 'Ganjil'} onChange={(e) => setForm({ ...form, semester: e.target.value as 'Ganjil' | 'Genap' })}><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>
+          <div>
+            <label className={labelCls}>Semester</label>
+            <select
+              className={inputCls}
+              value={form.semester || 'Ganjil'}
+              onChange={(e) => {
+                const nextSem = e.target.value as 'Ganjil' | 'Genap';
+                setForm({
+                  ...form,
+                  semester: nextSem,
+                  ...(editing ? {} : computeDefaultDates(form.name || '', nextSem)),
+                });
+              }}
+            >
+              <option value="Ganjil">Ganjil</option>
+              <option value="Genap">Genap</option>
+            </select>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div><label className={labelCls}>Tanggal Mulai</label><input type="date" className={inputCls} value={form.startDate || ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
             <div><label className={labelCls}>Tanggal Selesai</label><input type="date" className={inputCls} value={form.endDate || ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>

@@ -12,14 +12,20 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Database, RefreshCw, UserPlus } from 'lucide-react';
+import { Database, RefreshCw, RotateCcw, UserPlus } from 'lucide-react';
 import { useAppData } from '../../contexts/AppDataContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { seedInitialDemoData } from '../../lib/firestoreService';
+import {
+  DEMO_CLASS_IDS,
+  DEMO_STUDENT_IDS,
+  DEMO_TEACHER_IDS,
+  resetDemoData,
+  seedInitialDemoData,
+} from '../../lib/firestoreService';
 import { formatFriendlyFirebaseError } from '../../lib/firebase';
 import { formatTimestampId } from '../../lib/validation';
 import type { MenuKey } from '../../types/bisd';
-import { primaryBtnCls, secondaryBtnCls, SectionHeader } from '../ui/Common';
+import { ConfirmDialog, primaryBtnCls, secondaryBtnCls, SectionHeader } from '../ui/Common';
 
 const NAVY_PALETTE = ['#0f294d', '#2965b3', '#5c8fd6', '#94b8e6'];
 
@@ -28,6 +34,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (menu: MenuKey) => v
     school,
     students,
     classes,
+    teachers,
     graduations,
     activityLogs,
     loading,
@@ -37,6 +44,16 @@ export function DashboardView({ onNavigate }: { onNavigate: (menu: MenuKey) => v
   } = useAppData();
   const { canWrite, isAdmin } = useAuth();
   const [seeding, setSeeding] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const hasDemoData = useMemo(
+    () =>
+      students.some((s) => DEMO_STUDENT_IDS.has(s.id)) ||
+      classes.some((c) => DEMO_CLASS_IDS.includes(c.id)) ||
+      teachers.some((t) => DEMO_TEACHER_IDS.includes(t.id)),
+    [students, classes, teachers]
+  );
 
   const visibleStudents = useMemo(() => students.filter((s) => !s.archived), [students]);
 
@@ -107,6 +124,21 @@ export function DashboardView({ onNavigate }: { onNavigate: (menu: MenuKey) => v
     }
   };
 
+  const handleResetDemo = async () => {
+    if (!actor) return;
+    setResetting(true);
+    try {
+      const res = await resetDemoData(actor);
+      notify('success', res.message);
+      setResetOpen(false);
+      await reloadAll();
+    } catch (err) {
+      notify('error', formatFriendlyFirebaseError(err));
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const kpis = [
     { label: 'Total Siswa', value: stats.total, sub: `${stats.avgCompleteness}% kelengkapan` },
     { label: 'Siswa Aktif', value: stats.aktif, sub: 'terdaftar aktif' },
@@ -125,6 +157,17 @@ export function DashboardView({ onNavigate }: { onNavigate: (menu: MenuKey) => v
         description={`${school.name} · Jenjang ${school.level} (${school.status}) · NPSN ${school.npsn || 'Belum diatur'}`}
         actions={
           <>
+            {isAdmin && hasDemoData && !(stats.total === 0 && !loading) && (
+              <button
+                type="button"
+                onClick={() => setResetOpen(true)}
+                disabled={resetting || loading}
+                className={secondaryBtnCls}
+              >
+                <RotateCcw className="h-4 w-4" />
+                Reset Data Contoh
+              </button>
+            )}
             <button type="button" onClick={() => reloadAll()} disabled={loading} className={secondaryBtnCls}>
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               Segarkan Data
@@ -148,12 +191,34 @@ export function DashboardView({ onNavigate }: { onNavigate: (menu: MenuKey) => v
               atau mulai tambahkan data sekolah asli.
             </p>
           </div>
-          <button type="button" onClick={handleSeed} disabled={seeding} className={primaryBtnCls}>
-            <Database className="h-4 w-4" />
-            {seeding ? 'Memuat...' : 'Muat Data Contoh'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setResetOpen(true)}
+              disabled={resetting || seeding}
+              className={secondaryBtnCls}
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reset Data Contoh
+            </button>
+            <button type="button" onClick={handleSeed} disabled={seeding || resetting} className={primaryBtnCls}>
+              <Database className="h-4 w-4" />
+              {seeding ? 'Memuat...' : 'Muat Data Contoh'}
+            </button>
+          </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        onConfirm={handleResetDemo}
+        title="Reset Data Contoh?"
+        message="Tindakan ini akan menghapus seluruh data contoh bawaan (8 siswa demo, 3 kelas demo, 3 guru demo, beserta riwayat/indeksnya) dan mereset status muat ulang agar bisa dimuat kembali kapan saja. Data asli sekolah dan tahun pelajaran Anda tetap aman."
+        confirmLabel="Hapus & Reset Contoh"
+        danger
+        busy={resetting}
+      />
 
       {/* KPI Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

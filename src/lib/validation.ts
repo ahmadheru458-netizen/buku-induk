@@ -140,25 +140,56 @@ export const CAMPUS_HERO = '/src/assets/images/school_campus_hero_1798432735527.
 
 export function getYearFilterOptions(existingYears: Array<string | undefined>): string[] {
   const currentYear = new Date().getFullYear();
-  const defaults: string[] = [];
-  for (let y = currentYear + 1; y >= currentYear - 6; y--) {
-    defaults.push(String(y));
-  }
-  const merged = new Set<string>([...defaults]);
+  let minYear = currentYear - 10;
+  let maxYear = currentYear + 10;
+  const extras = new Set<string>();
+
   for (const raw of existingYears) {
     const clean = (raw || '').trim();
-    if (clean) merged.add(clean);
+    if (!clean) continue;
+    if (/^\d{4}$/.test(clean)) {
+      const n = Number(clean);
+      if (n >= 1900 && n <= 2999) {
+        if (n < minYear) minYear = n;
+        if (n > maxYear) maxYear = n;
+      } else {
+        extras.add(clean);
+      }
+    } else {
+      extras.add(clean);
+    }
   }
+
+  // Keep continuous range reasonable even if an outlier year exists
+  const span = maxYear - minYear;
+  const merged = new Set<string>();
+  if (span <= 100) {
+    for (let y = maxYear; y >= minYear; y--) {
+      merged.add(String(y));
+    }
+  } else {
+    for (let y = currentYear + 10; y >= currentYear - 10; y--) {
+      merged.add(String(y));
+    }
+    for (const raw of existingYears) {
+      const clean = (raw || '').trim();
+      if (clean) merged.add(clean);
+    }
+  }
+
+  for (const extra of extras) {
+    merged.add(extra);
+  }
+
   return Array.from(merged).sort((a, b) => b.localeCompare(a));
 }
 
 export function getAcademicYearPresets(): string[] {
-  const y = new Date().getFullYear();
-  return [
-    `${y - 2}/${y - 1}`,
-    `${y - 1}/${y}`,
-    `${y}/${y + 1}`,
-    `${y + 1}/${y + 2}`,
-  ];
+  const cur = new Date().getFullYear();
+  const presets: string[] = [];
+  for (let y = cur - 3; y <= cur + 10; y++) {
+    presets.push(`${y}/${y + 1}`);
+  }
+  return presets;
 }
 
