@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { CalendarPlus, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { useAppData } from '../../contexts/AppDataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -26,11 +26,13 @@ import {
   secondaryBtnCls,
   SectionHeader,
 } from '../ui/Common';
+import { TeacherTemplateImportModal } from './TeacherTemplateImportModal';
 
 export function TeachersView() {
   const { teachers, actor, reloadAll, notify } = useAppData();
   const { canWrite, isAdmin } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
+  const [templateImportOpen, setTemplateImportOpen] = useState(false);
   const [editing, setEditing] = useState<Teacher | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Teacher | null>(null);
   const [form, setForm] = useState<Partial<Teacher>>({});
@@ -89,7 +91,20 @@ export function TeachersView() {
       <SectionHeader
         title="Guru & PTK"
         description="Kelola data guru dan tenaga kependidikan yang terhubung sebagai wali kelas."
-        actions={canWrite && <button type="button" onClick={() => openModal()} className={primaryBtnCls}><Plus className="h-4 w-4" />Tambah Guru</button>}
+        actions={
+          canWrite && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setTemplateImportOpen(true)} className={secondaryBtnCls}>
+                <Upload className="h-4 w-4" />
+                Impor Template
+              </button>
+              <button type="button" onClick={() => openModal()} className={primaryBtnCls}>
+                <Plus className="h-4 w-4" />
+                Tambah Guru
+              </button>
+            </div>
+          )
+        }
       />
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
@@ -106,7 +121,28 @@ export function TeachersView() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {teachers.length === 0 ? (
-                <tr><td colSpan={6}><EmptyState title="Belum ada data guru" description="Tambahkan guru/PTK secara manual atau impor dari Dapodik." /></td></tr>
+                <tr>
+                  <td colSpan={6}>
+                    <EmptyState
+                      title="Belum ada data guru"
+                      description="Tambahkan guru/PTK secara manual, impor dari template Excel/CSV, atau impor dari Dapodik."
+                      action={
+                        canWrite ? (
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <button type="button" onClick={() => setTemplateImportOpen(true)} className={secondaryBtnCls}>
+                              <Upload className="h-4 w-4" />
+                              Impor Template
+                            </button>
+                            <button type="button" onClick={() => openModal()} className={primaryBtnCls}>
+                              <Plus className="h-4 w-4" />
+                              Tambah Guru
+                            </button>
+                          </div>
+                        ) : undefined
+                      }
+                    />
+                  </td>
+                </tr>
               ) : teachers.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">{t.fullName}</td>
@@ -144,6 +180,12 @@ export function TeachersView() {
           </div>
         </form>
       </Modal>
+
+      <TeacherTemplateImportModal
+        open={templateImportOpen}
+        onClose={() => setTemplateImportOpen(false)}
+        onImported={() => reloadAll()}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
